@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Конструктор Логических Схем</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; display: flex; height: 100vh; background-color: #f0f2f5; color: #333; }
+        
+        /* Боковая панель */
+        .sidebar { width: 260px; background-color: #ffffff; padding: 20px; box-shadow: 2px 0 10px rgba(0,0,0,0.1); z-index: 10; }
+        .sidebar h3 { margin-top: 0; color: #007bff; border-bottom: 2px solid #f0f2f5; padding-bottom: 10px; }
+        .sidebar button { 
+            width: 100%; padding: 12px; margin-bottom: 10px; 
+            background-color: #007bff; border: none; color: white; 
+            font-size: 14px; font-weight: bold; cursor: pointer; 
+            border-radius: 6px; transition: background 0.2s;
+        }
+        .sidebar button:hover { background-color: #0056b3; }
+        .sidebar hr { border: 0; border-top: 1px solid #eee; margin: 15px 0; }
+
+        /* Основная область */
+        .main-content { flex-grow: 1; padding: 20px; display: flex; flex-direction: column; overflow: hidden; }
+        .circuit-display { 
+            flex-grow: 1; background-color: #1e1e1e; border-radius: 12px; 
+            margin-bottom: 20px; position: relative; overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        /* Блоки элементов */
+        .gate-block { 
+            background-color: #333; padding: 10px; border-radius: 6px; 
+            color: #fff; border: 1px solid #555; display: flex; 
+            justify-content: space-between; align-items: center;
+            position: absolute; cursor: grab; min-width: 100px; z-index: 5;
+            user-select: none; box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .input-block { background-color: #d32f2f; border-color: #f44336; }
+        .output-block { background-color: #388e3c; border-color: #4caf50; }
+        .not-block { background-color: #455a64; }
+
+        /* Порты и линии */
+        .port-container { display: flex; flex-direction: column; justify-content: space-around; height: 100%; }
+        .port {
+            width: 12px; height: 12px; border-radius: 50%;
+            background-color: #fff; border: 2px solid #00ffaa; 
+            cursor: crosshair; margin: 5px 0; transition: transform 0.2s;
+        }
+        .port:hover { transform: scale(1.3); background-color: #00ffaa; }
+        .input-port { margin-left: -16px; }
+        .output-port { margin-right: -16px; }
+
+        #svg-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+        .connection-line { stroke: #00ffaa; stroke-width: 3; fill: none; opacity: 0.8; }
+
+        /* Интерактивные значения */
+        .gate-value {
+            background-color: #fff; color: #000; border-radius: 4px;
+            padding: 2px 8px; font-weight: bold; cursor: pointer;
+            margin-left: 10px; pointer-events: auto;
+        }
+        .gate-value.true { background-color: #00ff00; color: #000; }
+        .gate-value.false { background-color: #ff0000; color: #fff; }
+
+        /* Результаты */
+        .result-area { 
+            background: white; padding: 20px; border-radius: 12px; 
+            max-height: 300px; overflow-y: auto; box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+        }
+        table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+        th, td { border: 1px solid #dee2e6; padding: 12px; text-align: center; }
+        th { background-color: #f8f9fa; color: #495057; }
+
+        /* Корзина */
+        #trash-can {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 200px; height: 50px; background-color: rgba(255, 82, 82, 0.2);
+            color: #ff5252; border: 2px dashed #ff5252; border-radius: 8px;
+            text-align: center; line-height: 50px; font-weight: bold;
+            z-index: 100; pointer-events: none; opacity: 0; transition: all 0.3s;
+        }
+        .dragging-over-trash { background-color: #ff5252 !important; color: white !important; opacity: 1 !important; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <h3>Элементы</h3>
+        <button onclick="addBlock('INPUT', 'A')">+ Вход (A)</button>
+        <button onclick="addBlock('INPUT', 'B')">+ Вход (B)</button>
+        <button onclick="addBlock('INPUT', 'C')">+ Вход (C)</button>
+        <button onclick="addBlock('OUTPUT', 'Out')">+ Выход</button>
+        <hr>
+        <button onclick="addBlock('AND', 'AND')">Логическое И</button>
+        <button onclick="addBlock('OR', 'OR')">Логическое ИЛИ</button>
+        <button onclick="addBlock('NOT', 'NOT')">НЕ (Инвертор)</button>
+        <hr>
+        <button style="background-color: #28a745;" onclick="calculateTruthTable()">Построить таблицу</button>
+        <button style="background-color: #6c757d;" onclick="loadTestCircuit()">Тестовая схема</button>
+        <button style="background-color: #dc3545;" onclick="clearCircuit()">Очистить</button>
+    </div>
+
+    <div class="main-content">
+        <div id="circuit-display" class="circuit-display">
+            <svg id="svg-container"></svg>
+            <div id="trash-can">УДАЛИТЬ БЛОК</div> 
+        </div>
+
+        <div id="result-area" class="result-area">
+            <h3 id="res-title">Результаты</h3>
+            <div id="res-content">Соедините блоки и нажмите кнопку расчета.</div>
+        </div>
+    </div>
+
+    <script>
+        let circuitData = { circuit_structure: {}, connections: [], input_state: {} };
+        let blockCounter = 0;
+        let selectedBlock = null;
+        let offset = { x: 0, y: 0 };
+        let connectionStartPort = null;
+        let currentTempLine = null;
+
+        const circuitDisplay = document.getElementById('circuit-display');
+        const svgContainer = document.getElementById('svg-container');
+        const trashCan = document.getElementById('trash-can');
+
+        // --- Вспомогательные функции ---
+
+        function getPortCenter(portElement) {
+            const rect = portElement.getBoundingClientRect();
+            const containerRect = circuitDisplay.getBoundingClientRect();
+            return {
+                x: (rect.left + rect.right) / 2 - containerRect.left,
+                y: (rect.top + rect.bottom) / 2 - containerRect.top
+            };
+        }
+
+        function updateAllLines() {
+            svgContainer.innerHTML = '';
+            circuitData.connections.forEach(conn => {
+                const start = document.getElementById(conn.from);
+                const end = document.getElementById(conn.to);
+                if (start && end) {
+                    const p1 = getPortCenter(start);
+                    const p2 = getPortCenter(end);
+                    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                    line.setAttribute('x1', p1.x); line.setAttribute('y1', p1.y);
+                    line.setAttribute('x2', p2.x); line.setAttribute('y2', p2.y);
+                    line.setAttribute('class', 'connection-line');
+                    svgContainer.appendChild(line);
+                }
+            });
+        }
+
+        function generateId(type) {
+            blockCounter++;
+            return `${type}_${blockCounter}`;
+        }
+
+        // --- Работа с блоками ---
+
+        function createPort(blockId, type, index) {
+            return `<div id="${blockId}-${type}${index}" class="port ${type}-port" data-block-id="${blockId}" data-port-type="${type}"></div>`;
+        }
+
+        function addBlock(type, label) {
+            const id = generateId(type);
+            addBlockManual(id, type, label, 50, 50 + (Object.keys(circuitData.circuit_structure).length * 20));
+            circuitData.circuit_structure[id] = { type, label };
+            if (type === 'INPUT') circuitData.input_state[label] = 0;
+        }
+
+        function addBlockManual(id, type, label, x, y) {
+            const block = document.createElement('div');
+            block.className = `gate-block ${type.toLowerCase()}-block`;
+            block.id = id;
+            block.style.left = x + 'px';
+            block.style.top = y + 'px';
+
+            let inPorts = '', outPorts = '';
+            if (type === 'AND' || type === 'OR') {
+                inPorts = createPort(id, 'input', 1) + createPort(id, 'input', 2);
+                outPorts = createPort(id, 'output', 1);
+            } else if (type === 'NOT') {
+                inPorts = createPort(id, 'input', 1);
+                outPorts = createPort(id, 'output', 1);
+            } else if (type === 'INPUT') {
+                outPorts = createPort(id, 'output', 1);
+            } else if (type === 'OUTPUT') {
+                inPorts = createPort(id, 'input', 1);
+            }
+
+            const content = (type === 'INPUT') 
+                ? `<span>${label}</span><div class="gate-value false" onclick="toggleInput('${label}', this)">0</div>`
+                : `<strong>${label}</strong>`;
+
+            block.innerHTML = `<div class="port-container">${inPorts}</div>${content}<div class="port-container">${outPorts}</div>`;
+            circuitDisplay.appendChild(block);
+        }
+
+        function toggleInput(label, el) {
+            const val = circuitData.input_state[label] === 1 ? 0 : 1;
+            circuitData.input_state[label] = val;
+            el.textContent = val;
+            el.className = `gate-value ${val === 1 ? 'true' : 'false'}`;
+            calculateInteractive();
+        }
+
+        // --- Drag & Drop и Соединения ---
+
+        circuitDisplay.addEventListener('mousedown', e => {
+            const port = e.target.closest('.port');
+            if (port && port.dataset.portType === 'output') {
+                connectionStartPort = port;
+                const pos = getPortCenter(port);
+                currentTempLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                currentTempLine.setAttribute('class', 'connection-line');
+                currentTempLine.setAttribute('x1', pos.x); currentTempLine.setAttribute('y1', pos.y);
+                currentTempLine.setAttribute('x2', pos.x); currentTempLine.setAttribute('y2', pos.y);
+                svgContainer.appendChild(currentTempLine);
+                return;
+            }
+
+            const block = e.target.closest('.gate-block');
+            if (block && !e.target.classList.contains('gate-value')) {
+                selectedBlock = block;
+                const rect = block.getBoundingClientRect();
+                offset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+                trashCan.style.opacity = '1';
+                trashCan.style.pointerEvents = 'auto';
+            }
+        });
+
+        window.addEventListener('mousemove', e => {
+            if (currentTempLine) {
+                const rect = circuitDisplay.getBoundingClientRect();
+                currentTempLine.setAttribute('x2', e.clientX - rect.left);
+                currentTempLine.setAttribute('y2', e.clientY - rect.top);
+            }
+            if (selectedBlock) {
+                const rect = circuitDisplay.getBoundingClientRect();
+                let x = e.clientX - rect.left - offset.x;
+                let y = e.clientY - rect.top - offset.y;
+                selectedBlock.style.left = x + 'px';
+                selectedBlock.style.top = y + 'px';
+                updateAllLines();
+
+                const tr = trashCan.getBoundingClientRect();
+                if (e.clientX > tr.left && e.clientX < tr.right && e.clientY > tr.top && e.clientY < tr.bottom) {
+                    trashCan.classList.add('dragging-over-trash');
+                } else {
+                    trashCan.classList.remove('dragging-over-trash');
+                }
+            }
+        });
+
+        window.addEventListener('mouseup', e => {
+            if (connectionStartPort) {
+                const endPort = e.target.closest('.port');
+                if (endPort && endPort.dataset.portType === 'input' && endPort.dataset.blockId !== connectionStartPort.dataset.blockId) {
+                    circuitData.connections.push({ from: connectionStartPort.id, to: endPort.id });
+                    calculateInteractive();
+                }
+                if (currentTempLine) currentTempLine.remove();
+                connectionStartPort = null;
+                currentTempLine = null;
+                updateAllLines();
+            }
+
+            if (selectedBlock) {
+                if (trashCan.classList.contains('dragging-over-trash')) {
+                    const id = selectedBlock.id;
+                    const label = circuitData.circuit_structure[id].label;
+                    delete circuitData.circuit_structure[id];
+                    circuitData.connections = circuitData.connections.filter(c => !c.from.startsWith(id) && !c.to.startsWith(id));
+                    selectedBlock.remove();
+                    updateAllLines();
+                }
+                selectedBlock = null;
+                trashCan.style.opacity = '0';
+                trashCan.style.pointerEvents = 'none';
+            }
+        });
+
+        // --- API Вызовы ---
+
+        function calculateInteractive() {
+            fetch('/calculate_interactive', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(circuitData)
+            })
+            .then(r => r.json())
+            .then(data => {
+                const content = document.getElementById('res-content');
+                if (data.error) content.innerHTML = `<span style="color:red">${data.error}</span>`;
+                else {
+                    let h = '<strong>Текущие значения:</strong><br>';
+                    for (let l in data.output_values) h += `${l}: ${data.output_values[l]} | `;
+                    content.innerHTML = h;
+                }
+            });
+        }
+
+        function calculateTruthTable() {
+            document.getElementById('res-content').innerHTML = "Вычисление...";
+            fetch('/calculate_truth_table', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(circuitData)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.error) {
+                    document.getElementById('res-content').innerHTML = `<span style="color:red">${data.error}</span>`;
+                    return;
+                }
+                let html = '<table><thead><tr>';
+                data.headers.forEach(h => html += `<th>${h}</th>`);
+                html += '</tr></thead><tbody>';
+                data.table.forEach(row => {
+                    html += '<tr>' + row.map(c => `<td>${c}</td>`).join('') + '</tr>';
+                });
+                html += '</tbody></table>';
+                document.getElementById('res-content').innerHTML = html;
+            });
+        }
+
+        function clearCircuit() {
+            circuitData = { circuit_structure: {}, connections: [], input_state: {} };
+            const gates = document.querySelectorAll('.gate-block');
+            gates.forEach(g => g.remove());
+            updateAllLines();
+            document.getElementById('res-content').innerHTML = "Схема очищена";
+        }
+
+        function loadTestCircuit() {
+            clearCircuit();
+            blockCounter = 100;
+
+            addBlockManual('B_A', 'INPUT', 'A', 50, 50);
+            addBlockManual('B_B', 'INPUT', 'B', 50, 150);
+            addBlockManual('B_C', 'INPUT', 'C', 50, 250);
+            addBlockManual('B_NOT', 'NOT', 'NOT', 220, 50);
+            addBlockManual('B_AND', 'AND', 'AND', 380, 100);
+            addBlockManual('B_OR', 'OR', 'OR', 540, 150);
+            addBlockManual('B_OUT', 'OUTPUT', 'Z', 700, 150);
+
+            circuitData.circuit_structure = {
+                "B_A": {type: "INPUT", label: "A"},
+                "B_B": {type: "INPUT", label: "B"},
+                "B_C": {type: "INPUT", label: "C"},
+                "B_NOT": {type: "NOT", label: "NOT"},
+                "B_AND": {type: "AND", label: "AND"},
+                "B_OR": {type: "OR", label: "OR"},
+                "B_OUT": {type: "OUTPUT", label: "Z"}
+            };
+            circuitData.input_state = { "A": 0, "B": 0, "C": 0 };
+            circuitData.connections = [
+                {from: "B_A-output1", to: "B_NOT-input1"},
+                {from: "B_NOT-output1", to: "B_AND-input1"},
+                {from: "B_B-output1", to: "B_AND-input2"},
+                {from: "B_AND-output1", to: "B_OR-input1"},
+                {from: "B_C-output1", to: "B_OR-input2"},
+                {from: "B_OR-output1", to: "B_OUT-input1"}
+            ];
+
+            setTimeout(() => { updateAllLines(); calculateInteractive(); }, 100);
+        }
+    </script>
+</body>
+</html>
